@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>週間 To Do（2×4タイル + 音声入力 + 一括取込）</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", sans-serif;
+      background-color: #f0f2f5;
+      color: #333;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    header {
+      background-color: #2c3e50;
+      color: #fff;
+      padding: 10px 14px;
+      font-size: 1rem;
+      font-weight: bold;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+      gap: 8px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .status-msg {
+      color: #ffd180;
+      font-size: 0.74rem;
+      font-weight: normal;
+      max-width: 140px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .import-btn {
+      background-color: #16a085;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .import-btn:hover {
+      background-color: #138d75;
+    }
+
+    .today-badge {
+      font-size: 0.78rem;
+      background-color: #e67e22;
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: normal;
+    }
+
+    .grid-container {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      grid-template-rows: repeat(4, 1fr);
+      gap: 8px;
+      padding: 8px;
+      min-height: 0;
+    }
+
+    .tile {
+      background-color: #fff;
+      border-radius: 10px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+      border: 1px solid #e2e6ea;
+    }
+
+    .tile.is-today-slot {
+      border: 2px solid #e67e22;
+      box-shadow: 0 2px 6px rgba(230, 126, 34, 0.2);
+    }
+
+    .tile-header {
+      padding: 5px 8px;
+      font-size: 0.88rem;
+      font-weight: bold;
+      background-color: #e9ecef;
+      border-bottom: 1px solid #dee2e6;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .tile[data-day="sat"] .tile-header {
+      background-color: #e3f2fd;
+      color: #1565c0;
+    }
+
+    .tile[data-day="sun"] .tile-header {
+      background-color: #ffebee;
+      color: #c62828;
+    }
+
+    .tile.is-today-slot .tile-header {
+      background-color: #fff3e0;
+      color: #d35400;
+    }
+
+    .count-badge {
+      font-size: 0.72rem;
+      font-weight: normal;
+      opacity: 0.75;
+    }
+
+    .task-list {
+      flex: 1;
+      list-style: none;
+      padding: 5px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .task-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 5px;
+      padding: 4px 5px;
+      margin-bottom: 4px;
+      background-color: #f8f9fa;
+      border-radius: 5px;
+      border: 1px solid #eceff1;
+      font-size: 0.8rem;
+      line-height: 1.25;
+    }
+
+    .task-item.done span {
+      text-decoration: line-through;
+      color: #999;
+    }
+
+    .task-item input[type="checkbox"] {
+      margin-top: 2px;
+      flex-shrink: 0;
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    .task-item span {
+      flex: 1;
+      word-break: break-word;
+    }
+
+    .delete-btn {
+      background: none;
+      border: none;
+      color: #bbb;
+      cursor: pointer;
+      font-size: 0.9rem;
+      line-height: 1;
+      padding: 0 2px;
+      flex-shrink: 0;
+    }
+
+    .delete-btn:active,
+    .delete-btn:hover {
+      color: #e74c3c;
+    }
+
+    .add-form {
+      display: flex;
+      padding: 4px;
+      border-top: 1px solid #f0f0f0;
+      gap: 3px;
+      flex-shrink: 0;
+      background-color: #fafafa;
+    }
+
+    .add-form input {
+      flex: 1;
+      min-width: 0;
+      padding: 5px 6px;
+      border: 1px solid #d0d5da;
+      border-radius: 5px;
+      font-size: 0.8rem;
+    }
+
+    .mic-btn {
+      padding: 5px 7px;
+      background-color: #eef2f6;
+      color: #333;
+      border: 1px solid #cfd6dd;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 0.82rem;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+
+    .mic-btn.listening {
+      background-color: #e74c3c;
+      border-color: #c0392b;
+      color: #fff;
+      animation: pulse 1s infinite;
+    }
+
+    .mic-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+
+    .add-form button[type="submit"] {
+      padding: 5px 8px;
+      background-color: #3498db;
+      color: #fff;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: bold;
+      flex-shrink: 0;
+    }
+
+    .tile.is-today-slot .add-form button[type="submit"] {
+      background-color: #e67e22;
+    }
+
+    /* モーダル */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      z-index: 1000;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: #fff;
+      width: 100%;
+      max-width: 520px;
+      border-radius: 12px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      max-height: 88dvh;
+    }
+
+    .modal-header {
+      background: #2c3e50;
+      color: #fff;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: bold;
+      font-size: 0.95rem;
+    }
+
+    .modal-close {
+      background: none;
+      border: none;
+      color: #fff;
+      font-size: 1.2rem;
+      cursor: pointer;
+      padding: 0 4px;
+    }
+
+    .modal-body {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+    }
+
+    .modal-hint {
+      font-size: 0.78rem;
+      color: #555;
+      line-height: 1.45;
+      background: #f8f9fa;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid #e5e7eb;
+    }
+
+    .modal-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      font-size: 0.82rem;
+    }
+
+    .modal-controls select,
+    .modal-controls button {
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      font-size: 0.8rem;
+      background: #fff;
+      cursor: pointer;
+    }
+
+    .modal textarea {
+      width: 100%;
+      min-height: 190px;
+      padding: 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      line-height: 1.4;
+      resize: vertical;
+    }
+
+    .modal-error {
+      color: #c62828;
+      font-size: 0.8rem;
+      min-height: 1.1em;
+    }
+
+    .modal-footer {
+      padding: 10px 12px;
+      border-top: 1px solid #e5e7eb;
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      background: #fafafa;
+    }
+
+    .btn-secondary {
+      padding: 7px 12px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #333;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      padding: 7px 14px;
+      border-radius: 6px;
+      border: none;
+      background: #16a085;
+      color: #fff;
+      font-size: 0.84rem;
+      font-weight: bold;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <span>週間 To Do</span>
+    <div class="header-actions">
+      <span class="status-msg" id="statusMsg"></span>
+      <button type="button" class="import-btn" id="openImportBtn">取込</button>
+      <span class="today-badge" id="todayBadge"></span>
+    </div>
+  </header>
+
+  <main class="grid-container" id="gridContainer"></main>
+
+  <!-- 一括取込モーダル -->
+  <div class="modal-backdrop" id="importModal" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <span id="importModalTitle">一括取込（JSON / 箇条書き）</span>
+        <button type="button" class="modal-close" id="closeImportBtn" aria-label="閉じる">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-hint">
+          Geminiに作らせたJSON（<code>{"fri":["牛乳"],"sat":["掃除"]}</code>）または曜日付き箇条書き（<code>金: 牛乳</code> / <code>- 土: 歯医者</code>）を貼り付けてください。曜日省略時は「今日」に入ります。
+        </div>
+        <div class="modal-controls">
+          <label>
+            反映方法:
+            <select id="importMode">
+              <option value="merge">既存に追記（Merge）</option>
+              <option value="replace">全曜日を上書き（Replace）</option>
+            </select>
+          </label>
+          <button type="button" id="fillSampleJsonBtn">JSON例</button>
+          <button type="button" id="fillSampleListBtn">箇条書き例</button>
+          <button type="button" id="exportJsonBtn">現在をJSON出力</button>
+        </div>
+        <textarea id="importTextarea" placeholder="ここにJSONまたは箇条書きを貼り付け..."></textarea>
+        <div class="modal-error" id="importError"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" id="cancelImportBtn">キャンセル</button>
+        <button type="button" class="btn-primary" id="applyImportBtn">取り込む</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DAYS = [
+      { key: 'mon', label: '月' },
+      { key: 'tue', label: '火' },
+      { key: 'wed', label: '水' },
+      { key: 'thu', label: '木' },
+      { key: 'fri', label: '金' },
+      { key: 'sat', label: '土' },
+      { key: 'sun', label: '日' },
+    ];
+
+    const JS_DAY_TO_KEY = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    const todayKey = JS_DAY_TO_KEY[new Date().getDay()];
+    const todayObj = DAYS.find(d => d.key === todayKey);
+
+    const statusEl = document.getElementById('statusMsg');
+    document.getElementById('todayBadge').textContent = `今日：${todayObj.label}`;
+
+    const STORAGE_KEY = 'weekly_todo_data';
+    let todoData = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+    DAYS.forEach(d => {
+      if (!Array.isArray(todoData[d.key])) todoData[d.key] = [];
+    });
+
+    function saveData() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(todoData));
+    }
+
+    function setStatus(text) {
+      statusEl.textContent = text;
+    }
+
+    // 曜日エイリアス正規化
+    function normalizeDayKey(raw) {
+      if (!raw) return null;
+      const s = String(raw).trim().toLowerCase().replace(/曜日$\vert{}曜$/, '');
+      const map = {
+        mon: 'mon', monday: 'mon', 月: 'mon',
+        tue: 'tue', tuesday: 'tue', 火: 'tue',
+        wed: 'wed', wednesday: 'wed', 水: 'wed',
+        thu: 'thu', thursday: 'thu', 木: 'thu',
+        fri: 'fri', friday: 'fri', 金: 'fri',
+        sat: 'sat', saturday: 'sat', 土: 'sat',
+        sun: 'sun', sunday: 'sun', 日: 'sun',
+        today: todayKey, 今日: todayKey,
+      };
+      return map[s] || null;
+    }
+
+    function normalizeTaskItem(item) {
+      if (typeof item === 'string') {
+        const text = item.trim();
+        return text ? { text, done: false } : null;
+      }
+      if (item && typeof item === 'object') {
+        const text = String(item.text ?? item.title ?? item.task ?? '').trim();
+        if (!text) return null;
+        return { text, done: Boolean(item.done) };
+      }
+      return null;
+    }
+
+    // JSONまたは箇条書きをパースして { mon: [...], ... } に変換
+    function parseImportText(rawText) {
+      const trimmed = rawText.trim();
+      if (!trimmed) {
+        throw new Error('貼り付け内容が空です。');
+      }
+
+      // コードブロック ```json ... ``` があれば剥がす
+      const cleaned = trimmed
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/, '')
+        .trim();
+
+      const result = {};
+      DAYS.forEach(d => { result[d.key] = []; });
+
+      // 1. JSONとして試行
+      if (cleaned.startsWith('{') || cleaned.startsWith('[')) {
+        let parsed;
+        try {
+          parsed = JSON.parse(cleaned);
+        } catch (e) {
+          throw new Error('JSONの構文エラー: ' + e.message);
+        }
+
+        if (Array.isArray(parsed)) {
+          // 配列形式: [{ day: "fri", text: "..." }, ...]
+          parsed.forEach(entry => {
+            if (!entry || typeof entry !== 'object') return;
+            const dayKey = normalizeDayKey(entry.day ?? entry.weekday) || todayKey;
+            const task = normalizeTaskItem(entry);
+            if (task) result[dayKey].push(task);
+          });
+          return result;
+        }
+
+        if (parsed && typeof parsed === 'object') {
+          let matchedAny = false;
+          for (const [k, v] of Object.entries(parsed)) {
+            const dayKey = normalizeDayKey(k);
+            if (!dayKey) continue;
+            matchedAny = true;
+            const arr = Array.isArray(v) ? v : [v];
+            arr.forEach(item => {
+              const task = normalizeTaskItem(item);
+              if (task) result[dayKey].push(task);
+            });
+          }
+          if (!matchedAny) {
+            throw new Error('JSONに有効な曜日キー（mon〜sun / 月〜日）が見つかりません。');
+          }
+          return result;
+        }
+      }
+
+      // 2. 箇条書き / テキスト形式
+      const lines = cleaned.split(/\r?\n/);
+      let currentDayKey = todayKey;
+      let addedCount = 0;
+
+      for (const rawLine of lines) {
+        let line = rawLine.trim();
+        if (!line) continue;
+
+        // 先頭の箇条書き記号を除去
+        line = line.replace(/^[-*•・\d+[.)\]]+\s*/, '').trim();
+        if (!line) continue;
+
+        // [金] / 【金】 / 金: / 金： / 金 - のような曜日指定を検出
+        const bracketMatch = line.match(/^[\[【]([^\]】]{1,10})[\]】]\s*(.*)$/);
+        const colonMatch = line.match(/^(月|火|水|木|金|土|日|今日|mon|tue|wed|thu|fri|sat|sun|today)(?:曜日|曜)?\s*[:：\-－]\s*(.+)$/i);
+        const headingOnlyMatch = line.match(/^(月|火|水|木|金|土|日|今日|mon|tue|wed|thu|fri|sat|sun|today)(?:曜日|曜)?\s*[:：]?\s*$/i);
+
+        if (headingOnlyMatch) {
+          const dk = normalizeDayKey(headingOnlyMatch[1]);
+          if (dk) currentDayKey = dk;
+          continue;
+        }
+
+        let targetKey = currentDayKey;
+        let taskText = line;
+        let done = false;
+
+        if (bracketMatch) {
+          const dk = normalizeDayKey(bracketMatch[1]);
+          if (dk) {
+            targetKey = dk;
+            currentDayKey = dk;
+            taskText = bracketMatch[2].trim();
+          }
+        } else if (colonMatch) {
+          const dk = normalizeDayKey(colonMatch[1]);
+          if (dk) {
+            targetKey = dk;
+            currentDayKey = dk;
+            taskText = colonMatch[2].trim();
+          }
+        }
+
+        // チェックボックス記法 [x] / [ ]
+        const checkMatch = taskText.match(/^\[(x\vert{}X\vert{} )\]\s*(.+)$/);
+        if (checkMatch) {
+          done = checkMatch[1].toLowerCase() === 'x';
+          taskText = checkMatch[2].trim();
+        }
+
+        if (taskText) {
+          result[targetKey].push({ text: taskText, done });
+          addedCount++;
+        }
+      }
+
+      if (addedCount === 0) {
+        throw new Error('取り込めるタスク行が見つかりませんでした。');
+      }
+
+      return result;
+    }
+
+    // モーダル制御
+    const modal = document.getElementById('importModal');
+    const textarea = document.getElementById('importTextarea');
+    const errorEl = document.getElementById('importError');
+    const importModeEl = document.getElementById('importMode');
+
+    function openModal() {
+      errorEl.textContent = '';
+      modal.classList.add('open');
+      textarea.focus();
+    }
+
+    function closeModal() {
+      modal.classList.remove('open');
+    }
+
+    document.getElementById('openImportBtn').addEventListener('click', openModal);
+    document.getElementById('closeImportBtn').addEventListener('click', closeModal);
+    document.getElementById('cancelImportBtn').addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal();
+    });
+
+    document.getElementById('fillSampleJsonBtn').addEventListener('click', () => {
+      textarea.value = JSON.stringify({
+        fri: ['牛乳を買う', '週報を提出'],
+        sat: ['洗濯', '散歩'],
+        sun: ['来週の準備']
+      }, null, 2);
+      errorEl.textContent = '';
+    });
+
+    document.getElementById('fillSampleListBtn').addEventListener('click', () => {
+      textarea.value = [
+        '月: 企画MTG',
+        '金 - 牛乳を買う',
+        '[土] 買い物リスト確認',
+        '日: 休息'
+      ].join('\n');
+      errorEl.textContent = '';
+    });
+
+    document.getElementById('exportJsonBtn').addEventListener('click', () => {
+      textarea.value = JSON.stringify(todoData, null, 2);
+      errorEl.textContent = '現在のデータをJSONで出力しました。';
+    });
+
+    document.getElementById('applyImportBtn').addEventListener('click', () => {
+      try {
+        const parsed = parseImportText(textarea.value);
+        const mode = importModeEl.value;
+        let totalImported = 0;
+
+        DAYS.forEach(d => {
+          const incoming = parsed[d.key] || [];
+          totalImported += incoming.length;
+          if (mode === 'replace') {
+            todoData[d.key] = incoming;
+          } else {
+            todoData[d.key] = todoData[d.key].concat(incoming);
+          }
+        });
+
+        saveData();
+        render();
+        closeModal();
+        setStatus(`${totalImported}件を取り込み（${mode === 'replace' ? '上書き' : '追記'}）`);
+      } catch (err) {
+        errorEl.textContent = err.message;
+      }
+    });
+
+    // Web Speech API セットアップ
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let activeRecognition = null;
+    let activeSlotId = null;
+
+    if (!SpeechRecognition) {
+      setStatus('音声API非対応');
+    }
+
+    function stopRecognition() {
+      if (activeRecognition) {
+        try { activeRecognition.stop(); } catch (_) {}
+      }
+      activeRecognition = null;
+      activeSlotId = null;
+      document.querySelectorAll('.mic-btn.listening').forEach(btn => {
+        btn.classList.remove('listening');
+      });
+    }
+
+    function toggleVoiceInput(dayKey, slotId, inputEl, micBtn) {
+      if (!SpeechRecognition) {
+        inputEl.focus();
+        setStatus('この端末は音声API非対応');
+        return;
+      }
+
+      if (activeRecognition && activeSlotId === slotId) {
+        stopRecognition();
+        setStatus('音声入力を停止');
+        return;
+      }
+
+      stopRecognition();
+
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'ja-JP';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      activeRecognition = recognition;
+      activeSlotId = slotId;
+      micBtn.classList.add('listening');
+      setStatus('聴取中...');
+
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript.trim();
+        if (transcript) {
+          todoData[dayKey].push({ text: transcript, done: false });
+          saveData();
+          setStatus(`追加: ${transcript}`);
+          render();
+        }
+      };
+
+      recognition.onerror = (event) => {
+        const map = {
+          'not-allowed': 'マイク権限が拒否されました',
+          'no-speech': '音声が検出されませんでした',
+          'audio-capture': 'マイクが見つかりません',
+          'network': '音声認識の通信エラー',
+        };
+        setStatus(map[event.error] || `音声エラー: ${event.error}`);
+      };
+
+      recognition.onend = () => {
+        stopRecognition();
+      };
+
+      try {
+        recognition.start();
+      } catch (_) {
+        stopRecognition();
+        setStatus('音声入力を開始できません（HTTPS確認）');
+      }
+    }
+
+    function createTile(day, isTodaySlot = false) {
+      const slotId = isTodaySlot ? `today-${day.key}` : day.key;
+      const tile = document.createElement('section');
+      tile.className = 'tile' + (isTodaySlot ? ' is-today-slot' : '');
+     
